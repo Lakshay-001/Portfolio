@@ -32,6 +32,14 @@ const INTRO = INTRO_VH / (INTRO_VH + FLIGHT_VH);
 const pad = (n: number) => String(n).padStart(2, "0");
 const clamp = (v: number, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 const play = (slug: string) => siteStore.set({ playing: slug });
+// Stable handlers, so memoised frames skip re-rendering as the active index changes.
+const PLAY = edits.map((e) => () => play(e.slug));
+
+// Phones: one looping strip of film per surface instead of ~30 separate GPU layers.
+const STRIP_SEG = 440; // pattern period, px
+const STRIP_LEN = 3080; // visible length, px
+const STRIP_NEAR = 100; // z of the end nearest the viewer, px
+const LIVE_DELAY = 160; // ms a frame must stay in front before its video starts
 
 /** Section scroll progress at which frame i sits at the picture plane. */
 const frameProgress = (i: number) =>
@@ -53,7 +61,7 @@ function visibility(d: number, nearFade = 0.55) {
   return fog * pass;
 }
 
-function Corridor() {
+function Corridor({ lite }: { lite: boolean }) {
   const section = useRef<HTMLElement>(null);
   const world = useRef<HTMLDivElement>(null);
   const playhead = useRef<HTMLDivElement>(null);
@@ -110,17 +118,30 @@ function Corridor() {
     let running = false;
     let lastActive = -1;
     let lastLive = -2;
+    let liveTimer = 0;
+    // What was last drawn, so a frame where nothing moved costs one measurement.
+    let drawn = "";
 
     // Static z of each moving element; the world translate is the camera.
     const nodes = Array.from(
       world.current?.querySelectorAll<HTMLElement>("[data-kind]") ?? [],
     );
     const zs = nodes.map((node) => Number(node.dataset.z ?? 0));
+    const shown = nodes.map(() => "");
+    const strips = Array.from(
+      world.current?.parentElement?.querySelectorAll<HTMLElement>(
+        ".film-strip-roll",
+      ) ?? [],
+    );
 
     const frame = () => {
       raf = requestAnimationFrame(frame);
       const rect = el.getBoundingClientRect();
-      const span = rect.height - window.innerHeight;
+      const vh = window.innerHeight;
+      const key = `${rect.top}|${rect.height}|${window.innerWidth}|${vh}|${bay.live}|${bay.present}`;
+      if (key === drawn) return;
+      drawn = key;
+      const span = rect.height - vh;
       const raw = span > 0 ? clamp(-rect.top / span) : 0;
       const p = clamp((raw - INTRO) / (1 - INTRO));
       const cam = p * TRAVEL;
@@ -129,11 +150,10 @@ function Corridor() {
       // laptop with a homography; otherwise fall back to a growing rounded clip.
       const e = ease(clamp(raw / INTRO));
       if (screen.current) {
-        if (bay.live) {
+        if (bay.present) {
           screen.current.style.clipPath = "none";
         } else {
           const vw = window.innerWidth;
-          const vh = window.innerHeight;
           const r = screenRect(vw, vh);
           const top = r.y * (1 - e);
           const left = r.x * (1 - e);
@@ -150,6 +170,9 @@ function Corridor() {
 
       if (world.current)
         world.current.style.transform = `translate3d(0,0,${cam.toFixed(1)}px)`;
+      strips.forEach((roll) => {
+        roll.style.transform = `translate3d(0,${(cam % STRIP_SEG).toFixed(1)}px,0)`;
+      });
       nodes.forEach((node, i) => {
         const d = P - (zs[i] + cam);
         const kind = node.dataset.kind;
@@ -161,8 +184,12 @@ function Corridor() {
               ? visibility(d, 0.9)
               : // The laptop shows the title card alone; frames fade in as it flies past.
                 visibility(d, 0.8) * clamp((cam - 150) / 450);
-        node.style.opacity = o.toFixed(3);
-        node.style.visibility = o < 0.01 ? "hidden" : "visible";
+        const next = o < 0.01 ? "0" : o.toFixed(3);
+        if (next === shown[i]) return;
+        shown[i] = next;
+        // display:none (not just visibility) so hidden frames give their GPU memory back.
+        node.style.display = next === "0" ? "none" : "";
+        node.style.opacity = next;
         node.style.pointerEvents = o > 0.6 ? "auto" : "none";
       });
 
@@ -184,7 +211,12 @@ function Corridor() {
       const nextLive = pinned && cam > 300 ? next : -1;
       if (nextLive !== lastLive) {
         lastLive = nextLive;
-        setLive(nextLive);
+        window.clearTimeout(liveTimer);
+        // On phones a flick passes several frames; don't start a video decoder for each.
+        if (lite && nextLive >= 0) {
+          setLive(-1);
+          liveTimer = window.setTimeout(() => setLive(nextLive), LIVE_DELAY);
+        } else setLive(nextLive);
       }
     };
 
@@ -198,6 +230,8 @@ function Corridor() {
           running = false;
           cancelAnimationFrame(raf);
           lastLive = -1;
+          drawn = "";
+          window.clearTimeout(liveTimer);
           setLive(-1);
         }
       },
@@ -207,8 +241,9 @@ function Corridor() {
     return () => {
       observer.disconnect();
       cancelAnimationFrame(raf);
+      window.clearTimeout(liveTimer);
     };
-  }, []);
+  }, [lite]);
 
   const jumpTo = (i: number) => {
     const el = section.current;
@@ -219,7 +254,9 @@ function Corridor() {
     );
   };
 
-  const tiles = Array.from({ length: SEGMENTS }, (_, k) => -k * SEG + SEG);
+  const tiles = lite
+    ? []
+    : Array.from({ length: SEGMENTS }, (_, k) => -k * SEG + SEG);
   const edit = edits[active];
 
   return (
@@ -238,9 +275,28 @@ function Corridor() {
         >
           {/* Camera space: perspective lives here, below the clip-path (which would flatten 3D). */}
           <div
-            className="absolute left-1/2 top-[46%]"
+            className="absolute left-1/2 top-[var(--reel-mid)]"
             style={{ perspective: P, perspectiveOrigin: "0 0" }}
           >
+            {lite
+              ? ["40svh", "-40svh"].map((y) => (
+                  <div
+                    key={y}
+                    aria-hidden="true"
+                    className="film-strip"
+                    style={{
+                      height: STRIP_LEN,
+                      transform: `translate3d(-50%, -50%, 0) translate3d(0, ${y}, ${STRIP_NEAR - STRIP_LEN / 2}px) rotateX(90deg)`,
+                    }}
+                  >
+                    <div
+                      className="film-strip-roll"
+                      style={{ top: -STRIP_SEG }}
+                    />
+                    <div className="film-strip-fog" />
+                  </div>
+                ))
+              : null}
             <div ref={world} className="reel-world">
               {tiles.map((z, k) => (
                 <div
@@ -300,8 +356,9 @@ function Corridor() {
                       edit={e}
                       index={i}
                       armed={armed}
+                      mountVideo={!lite || Math.abs(i - active) <= 1}
                       live={i === live}
-                      onPlay={() => play(e.slug)}
+                      onPlay={PLAY[i]}
                       tabIndex={-1}
                     />
                   </div>
@@ -326,7 +383,7 @@ function Corridor() {
 
           {/* HUD — plain DOM over the corridor. Keyboard users reach every edit from here. */}
           <div ref={hud} className="pointer-events-none absolute inset-0 opacity-0">
-            <div className="pointer-events-none absolute inset-x-4 top-16 flex items-start justify-between sm:inset-x-6">
+            <div className="pointer-events-none absolute inset-x-4 top-16 flex items-start justify-between sm:inset-x-6 [@media(max-height:500px)]:top-4">
               <p className="caps flex items-center gap-2 text-sm">
                 <span
                   className="rec-dot size-2 rounded-full bg-rec"
@@ -340,16 +397,16 @@ function Corridor() {
             </div>
 
             <div className="pointer-events-auto absolute inset-x-0 bottom-0 bg-paper px-4 pb-5 pt-3 sm:px-6">
-              <div className="mb-4 flex items-end justify-between gap-6">
+              <div className="mb-3 [@media(max-height:500px)]:mb-1 flex flex-col gap-3 sm:mb-4 sm:flex-row sm:items-end sm:justify-between sm:gap-6">
                 <div className="min-w-0">
                   <p className="mono text-ink-dim">
                     V1 · {pad(active + 1)} · {edit.format}
                   </p>
-                  <p className="display truncate text-[clamp(2.4rem,6vw,5.5rem)] italic">
+                  <p className="display truncate text-[clamp(2.4rem,6vw,5.5rem)] italic leading-[0.95] [@media(max-height:500px)]:text-[2rem]">
                     {edit.title}
                   </p>
                 </div>
-                <div className="flex shrink-0 items-center gap-5">
+                <div className="flex shrink-0 items-center justify-between gap-5">
                   <button
                     type="button"
                     data-sound-toggle
@@ -358,7 +415,7 @@ function Corridor() {
                     aria-label={
                       soundOn ? "Mute previews" : "Turn preview sound on"
                     }
-                    className={`mono flex items-center gap-2 text-[0.72rem] transition-colors hover:text-ink ${soundOn ? "text-ink" : "text-ink-dim"}`}
+                    className={`mono flex items-center gap-2 py-2 text-[0.72rem] transition-colors hover:text-ink ${soundOn ? "text-ink" : "text-ink-dim"}`}
                   >
                     <span
                       aria-hidden="true"
@@ -377,7 +434,7 @@ function Corridor() {
                   <button
                     type="button"
                     onClick={() => play(edit.slug)}
-                    className="caps shrink-0 border-b-2 border-ink pb-1 text-sm transition-colors hover:border-rec hover:text-rec"
+                    className="caps shrink-0 border-b-2 border-ink pb-1 pt-2 text-sm transition-colors hover:border-rec hover:text-rec"
                   >
                     Watch ↗
                   </button>
@@ -394,14 +451,15 @@ function Corridor() {
                         onClick={() => jumpTo(i)}
                         aria-label={`Jump to ${e.title}`}
                         aria-current={i === active ? "true" : undefined}
-                        className={`mono flex size-full items-center overflow-hidden px-2 text-left text-[0.7rem] ${
+                        className={`mono flex size-full items-center justify-center overflow-hidden px-1 text-left text-[0.7rem] sm:justify-start sm:px-2 ${
                           i === active
                             ? "bg-ink text-paper"
                             : "bg-paper-2 text-ink-dim hover:bg-line"
                         }`}
                       >
                         <span className="truncate">
-                          {pad(i + 1)} {e.title}
+                          {pad(i + 1)}
+                          <span className="hidden sm:inline"> {e.title}</span>
                         </span>
                       </button>
                     </li>
@@ -413,7 +471,7 @@ function Corridor() {
                   </div>
                 </div>
               </div>
-              <p className="mono mt-2 flex justify-between text-ink-faint">
+              <p className="mono mt-2 flex justify-between text-ink-faint [@media(max-height:500px)]:hidden">
                 <span>V1 · Edits</span>
                 <span ref={timecode}>00:00:00:00</span>
               </p>
@@ -459,5 +517,5 @@ function Strip() {
 
 export function ReelSection() {
   const tier = useSite((s) => s.tier);
-  return tier === "static" ? <Strip /> : <Corridor />;
+  return tier === "static" ? <Strip /> : <Corridor lite={tier === "lite"} />;
 }

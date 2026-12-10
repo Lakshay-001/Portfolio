@@ -133,15 +133,20 @@ html.lenis body {
 
 /* ---- Reel corridor (CSS 3D, so real <img> thumbnails work without CORS) ---- */
 .reel-stage {
+  --reel-mid: 46%;
   --reel-x: 21vw;
   --reel-land: min(44vw, 700px);
   --reel-port: min(58svh, 560px);
 }
 @media (max-width: 767px) {
   .reel-stage {
-    --reel-x: 26vw;
-    --reel-land: 62vw;
-    --reel-port: 40svh;
+    --reel-x: 9vw;
+    --reel-land: 70vw;
+    --reel-port: 38svh;
+  }
+  /* The bar at the bottom already names the edit. */
+  .reel-world .film-frame + p {
+    display: none;
   }
 }
 .reel-world,
@@ -153,6 +158,19 @@ html.lenis body {
   left: 0;
   top: 0;
   will-change: opacity;
+}
+
+/* Phones on their side. */
+@media (max-height: 500px) {
+  .reel-stage {
+    --reel-mid: 34%;
+    --reel-x: 12vw;
+    --reel-land: 68svh;
+    --reel-port: 42svh;
+  }
+  .reel-world .film-frame + p {
+    display: none;
+  }
 }
 
 /* A frame of film: black carrier with sprocket holes top and bottom. */
@@ -197,6 +215,38 @@ html.lenis body {
 }
 .film-tile::after {
   right: 14px;
+}
+
+/* Phones: one strip per surface. The roll slides by one pattern period and loops; the fog is fixed. */
+.film-strip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 420px;
+  overflow: hidden;
+}
+.film-strip-roll {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+  background:
+    repeating-linear-gradient(180deg, #f1eee8 0 6px, transparent 6px 440px),
+    repeating-linear-gradient(180deg, #f1eee8 0 20px, transparent 20px 44px) 14px 0 / 18px 100% no-repeat,
+    repeating-linear-gradient(180deg, #f1eee8 0 20px, transparent 20px 44px) 388px 0 / 18px 100% no-repeat,
+    #121110;
+}
+.film-strip-fog {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to top, #f1eee8 10%, rgb(241 238 232 / 0) 38%, rgb(241 238 232 / 0) 50%, #f1eee8 92%);
+}
+
+/* Lighter rendering on phones and weak devices. */
+html[data-tier="lite"] .grain {
+  display: none;
+}
+html[data-tier="lite"] .reel-world > * {
+  will-change: auto;
 }
 
 /* Reel HUD sound toggle: three bars, bouncing while sound is on. */

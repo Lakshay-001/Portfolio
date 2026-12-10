@@ -38,7 +38,8 @@ export function WorkSection() {
     const observer = new IntersectionObserver(
       ([entry]) => {
         if (entry.isIntersecting) {
-          setArmed(true);
+          // Hover previews are mouse-only; don't fetch nine clips on a phone.
+          if (window.matchMedia("(hover: hover)").matches) setArmed(true);
           observer.disconnect();
         }
       },
@@ -90,7 +91,9 @@ export function WorkSection() {
   };
 
   const rowHandlers = (key: string) => ({
-    onPointerEnter: () => setHovered(key),
+    onPointerEnter: (event: React.PointerEvent) => {
+      if (event.pointerType === "mouse") setHovered(key);
+    },
     onPointerLeave: () => setHovered((h) => (h === key ? null : h)),
     onPointerMove: (event: React.PointerEvent<HTMLElement>) => {
       const rect = event.currentTarget.getBoundingClientRect();

@@ -12,6 +12,7 @@ const ContactScene = dynamic(() => import("@/components/scene/ContactScene"), {
 export function ContactStage({ sourceId }: { sourceId: string }) {
   const tier = useSite((s) => s.tier);
   const [source, setSource] = useState<HTMLElement | null>(null);
+  const [near, setNear] = useState(false);
 
   useEffect(() => {
     let alive = true;
@@ -23,10 +24,26 @@ export function ContactStage({ sourceId }: { sourceId: string }) {
     };
   }, [sourceId]);
 
-  if (tier === "static" || !source) return null;
+  // Load and build the scene only as the section approaches.
+  useEffect(() => {
+    if (!source) return;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (entry.isIntersecting) {
+          setNear(true);
+          observer.disconnect();
+        }
+      },
+      { rootMargin: "120% 0px" },
+    );
+    observer.observe(source);
+    return () => observer.disconnect();
+  }, [source]);
+
+  if (tier === "static" || !source || !near) return null;
   return (
     <div
-      className="pointer-events-none absolute inset-0 z-10"
+      className="pointer-events-none absolute inset-0 z-10 [@media(max-height:500px)]:hidden"
       aria-hidden="true"
     >
       <ContactScene eventSource={source} lite={tier === "lite"} />

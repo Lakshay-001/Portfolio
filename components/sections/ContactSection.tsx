@@ -1,3 +1,5 @@
+import { BrandIcon } from "@/components/BrandIcon";
+import { brandFor } from "@/data/brands";
 import { contacts } from "@/data/site";
 import { ContactStage } from "./ContactStage";
 
@@ -25,32 +27,39 @@ export function ContactSection({ as: Heading = "h2" }: { as?: "h1" | "h2" }) {
         <span className="italic">Or a spec?</span>
       </Heading>
 
-      <div className="relative z-20 mt-[38svh] flex justify-end sm:mt-auto sm:pt-16">
+      <div className="relative z-20 mt-[38svh] flex [@media(max-height:500px)]:mt-8 justify-end sm:mt-auto sm:pt-16">
         <a
           href={email.href}
-          className="caps group inline-flex items-baseline gap-3 border-b-2 border-ink pb-1 text-[clamp(1.25rem,2.8vw,2.5rem)] transition-colors hover:border-rec hover:text-rec"
+          className="caps group inline-flex items-baseline gap-3 border-b-2 border-ink pb-1 text-[clamp(1.1rem,2.8vw,2.5rem)] transition-colors hover:border-rec hover:text-rec"
         >
           <span aria-hidden="true">↗</span>
           {email.value}
         </a>
       </div>
 
-      <div className="relative z-20 mt-16 flex items-end justify-between gap-4 border-t border-ink pt-4">
-        {contacts.map((contact) => (
-          <a
-            key={contact.label}
-            href={contact.href}
-            target={contact.href.startsWith("http") ? "_blank" : undefined}
-            rel={contact.href.startsWith("http") ? "noreferrer" : undefined}
-            className="caps text-sm transition-opacity hover:opacity-50"
-          >
-            {contact.label}
-            <span className="mono mt-1 hidden text-ink-dim sm:block">
-              {contact.note}
-            </span>
-          </a>
-        ))}
-      </div>
+      <ul className="relative z-20 mt-10 grid grid-cols-2 gap-x-4 border-t border-ink pt-3 sm:mt-16 sm:grid-cols-4 sm:pt-4">
+        {contacts.map((contact) => {
+          const brand = brandFor(contact.label);
+          return (
+            <li key={contact.label}>
+              <a
+                href={contact.href}
+                target={contact.href.startsWith("http") ? "_blank" : undefined}
+                rel={contact.href.startsWith("http") ? "noreferrer" : undefined}
+                className="caps flex items-center gap-3 py-2 text-sm transition-opacity hover:opacity-60"
+              >
+                {brand ? <BrandIcon brand={brand} /> : null}
+                <span className="min-w-0">
+                  {contact.label}
+                  <span className="mono mt-1 hidden text-ink-dim lg:block">
+                    {contact.note}
+                  </span>
+                </span>
+              </a>
+            </li>
+          );
+        })}
+      </ul>
 
       <div className="mt-6 flex justify-between pb-10">
         <p className="mono text-ink-faint">

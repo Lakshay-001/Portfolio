@@ -6,7 +6,7 @@ export function Grain() {
   return (
     <div
       aria-hidden="true"
-      className="pointer-events-none fixed inset-0 z-[70] opacity-[0.07] mix-blend-multiply"
+      className="grain pointer-events-none fixed inset-0 z-[70] opacity-[0.07] mix-blend-multiply"
       style={{ backgroundImage: noise }}
     />
   );

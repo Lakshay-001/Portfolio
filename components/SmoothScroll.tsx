@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect } from "react";
-import { detectTier } from "@/lib/capability";
+import { detectTier, isTouch } from "@/lib/capability";
 import { initScroll } from "@/lib/scroll";
 import { siteStore } from "@/lib/store";
 
@@ -11,7 +11,8 @@ export function SmoothScroll() {
     const tier = detectTier();
     siteStore.set({ tier });
     document.documentElement.dataset.tier = tier;
-    return initScroll(tier !== "static");
+    // Touch scrolling is already smooth, and runs off the main thread when left native.
+    return initScroll(tier !== "static" && !isTouch());
   }, []);
 
   return null;

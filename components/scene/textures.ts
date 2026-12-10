@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { type Brand, brands, INSTAGRAM_GRADIENT } from "@/data/brands";
 
 /** Resolve the hashed next/font family names so canvas text matches the page. */
 function fontFamily(
@@ -124,7 +125,7 @@ export function slateTexture() {
   return toTexture(canvas);
 }
 
-export type Glyph = "rec" | "play" | "code" | "braces";
+export type Glyph = "rec" | "play" | "code" | "braces" | Brand;
 
 /** Transparent glyph printed on a keycap's top face. */
 export function glyphTexture(glyph: Glyph, color: string) {
@@ -150,6 +151,21 @@ export function glyphTexture(glyph: Glyph, color: string) {
     ctx.fill();
     ctx.font = `900 46px ${display}`;
     ctx.fillText("REC", S / 2, 196);
+  } else if (glyph in brands) {
+    if (glyph === "instagram") {
+      // The gradient covers the whole printed face, like the app icon.
+      const g = ctx.createLinearGradient(0, S, S, 0);
+      INSTAGRAM_GRADIENT.forEach(([at, c]) => g.addColorStop(at, c));
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.roundRect(0, 0, S, S, 46);
+      ctx.fill();
+      ctx.fillStyle = color;
+    }
+    const size = S * 0.7;
+    ctx.translate((S - size) / 2, (S - size) / 2);
+    ctx.scale(size / 24, size / 24);
+    ctx.fill(new Path2D(brands[glyph as Brand].path), "evenodd");
   } else {
     ctx.font = `500 ${glyph === "code" ? 92 : 104}px ${mono}`;
     ctx.fillText(glyph === "code" ? "</>" : "{ }", S / 2, S / 2 + 6);

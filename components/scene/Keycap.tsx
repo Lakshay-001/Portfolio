@@ -4,6 +4,7 @@ import { Float, RoundedBox } from "@react-three/drei";
 import { type ThreeEvent, useFrame } from "@react-three/fiber";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
+import { useSite } from "@/lib/store";
 import { type Glyph, glyphTexture } from "./textures";
 
 /** The cap itself: glossy rounded body with the glyph printed on the top face. */
@@ -16,6 +17,7 @@ export function KeycapBody({
   glyph: Glyph;
   glyphColor: string;
 }) {
+  const lite = useSite((s) => s.tier) === "lite";
   const texture = useMemo(
     () => glyphTexture(glyph, glyphColor),
     [glyph, glyphColor],
@@ -23,13 +25,17 @@ export function KeycapBody({
   useEffect(() => () => texture.dispose(), [texture]);
   return (
     <>
-      <RoundedBox args={[1, 1, 0.56]} radius={0.17} smoothness={5}>
-        <meshPhysicalMaterial
-          color={color}
-          roughness={0.22}
-          clearcoat={1}
-          clearcoatRoughness={0.12}
-        />
+      <RoundedBox args={[1, 1, 0.56]} radius={0.17} smoothness={lite ? 3 : 5}>
+        {lite ? (
+          <meshStandardMaterial color={color} roughness={0.2} />
+        ) : (
+          <meshPhysicalMaterial
+            color={color}
+            roughness={0.22}
+            clearcoat={1}
+            clearcoatRoughness={0.12}
+          />
+        )}
       </RoundedBox>
       <mesh position={[0, 0, 0.281]}>
         <planeGeometry args={[0.74, 0.74]} />

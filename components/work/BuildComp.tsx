@@ -15,9 +15,11 @@ const DEPTH = 16; // extrusion layers
 /** Real 3D extruded type: stacked copies receding in z, front face lit, sides shaded. */
 function Extruded({
   text,
+  layers = DEPTH,
   className = "",
 }: {
   text: string;
+  layers?: number;
   className?: string;
 }) {
   return (
@@ -25,9 +27,9 @@ function Extruded({
       className={`relative inline-block ${className}`}
       style={{ transformStyle: "preserve-3d" }}
     >
-      {Array.from({ length: DEPTH }, (_, i) => {
-        const depth = DEPTH - 1 - i; // back to front
-        const t = depth / (DEPTH - 1);
+      {Array.from({ length: layers }, (_, i) => {
+        const depth = layers - 1 - i; // back to front
+        const t = depth / (layers - 1);
         const c = Math.round(96 - t * 66);
         return (
           <span
@@ -37,7 +39,7 @@ function Extruded({
               depth === 0 ? "relative block" : "absolute inset-0 block"
             }
             style={{
-              transform: `translateZ(${-depth * 3}px)`,
+              transform: `translateZ(${(-depth * 3 * (DEPTH - 1)) / (layers - 1)}px)`,
               color:
                 depth === 0 ? "#f1eee8" : `rgb(${c + 8}, ${c + 2}, ${c - 6})`,
             }}
@@ -62,7 +64,9 @@ export function BuildComp({
   index: number;
 }) {
   const root = useRef<HTMLDivElement>(null);
-  const animate = useSite((s) => s.tier) !== "static";
+  const tier = useSite((s) => s.tier);
+  const animate = tier !== "static";
+  const lite = tier === "lite";
   const href = project.links?.live ?? project.links?.repo;
   const ring = project.stack.length ? project.stack : ["Building"];
   const words = project.title.split(" ");
@@ -73,20 +77,23 @@ export function BuildComp({
       const tl = gsap.timeline({
         defaults: { ease: "none" },
         scrollTrigger: {
-          trigger: root.current,
-          start: "top top",
-          end: "+=120%",
+          trigger: lite ? root.current?.parentElement : root.current,
+          start: lite ? "top 60%" : "top top",
+          end: lite ? "bottom bottom" : "+=120%",
           scrub: 0.8,
-          pin: true,
-          anticipatePin: 1,
+          // Phones pin with CSS sticky (below): a JS pin trails native touch scrolling.
+          pin: !lite,
+          anticipatePin: lite ? 0 : 1,
         },
       });
-      tl.fromTo(
-        ".b-floor",
-        { backgroundPositionY: "0px" },
-        { backgroundPositionY: "960px", duration: 10 },
-        0,
-      );
+      // Scrolling a masked background repaints it every frame; too much for a phone.
+      if (!lite)
+        tl.fromTo(
+          ".b-floor",
+          { backgroundPositionY: "0px" },
+          { backgroundPositionY: "960px", duration: 10 },
+          0,
+        );
       tl.fromTo(
         ".b-floor-wrap",
         { opacity: 0, rotateX: 88 },
@@ -118,8 +125,8 @@ export function BuildComp({
       const orbit = { a: 0 };
       const place = () => {
         const narrow = window.innerWidth < 768;
-        const r = Math.min(window.innerWidth * (narrow ? 0.4 : 0.36), 460);
-        const tilt = narrow ? 1.25 : 0.28;
+        const r = Math.min(window.innerWidth * (narrow ? 0.27 : 0.36), 460);
+        const tilt = narrow ? 1.9 : 0.28;
         tags.forEach((tag, i) => {
           const a = orbit.a + (i / tags.length) * Math.PI * 2;
           const z = Math.sin(a) * r;
@@ -159,7 +166,7 @@ export function BuildComp({
         {
           z: 600,
           opacity: 0,
-          filter: "blur(10px)",
+          ...(lite ? {} : { filter: "blur(10px)" }),
           duration: 2,
           ease: "power3.in",
         },
@@ -172,13 +179,14 @@ export function BuildComp({
       );
       tl.to(".b-hud", { opacity: 0, duration: 1 }, 8.4);
     },
-    { scope: root, dependencies: [animate] },
+    { scope: root, dependencies: [animate, lite], revertOnUpdate: true },
   );
 
   return (
+    <div className={lite ? "relative h-[220svh] bg-ink" : undefined}>
     <div
       ref={root}
-      className="relative h-[100svh] overflow-hidden bg-ink text-paper"
+      className={`h-[100svh] overflow-hidden bg-ink text-paper ${lite ? "sticky top-0" : "relative"}`}
       style={{ perspective: 1100 }}
     >
       {/* Grid floor */}
@@ -218,7 +226,7 @@ export function BuildComp({
                 className="b-word block"
                 style={{ transformStyle: "preserve-3d" }}
               >
-                <Extruded text={w} />
+                <Extruded text={w} layers={lite ? 5 : DEPTH} />
               </span>
             ))}
           </h3>
@@ -283,6 +291,7 @@ export function BuildComp({
           </div>
         ) : null}
       </div>
+    </div>
     </div>
   );
 }

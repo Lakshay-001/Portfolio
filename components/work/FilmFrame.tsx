@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { driveThumb } from "@/data/edits";
 import type { Edit } from "@/data/types";
 import { siteStore, useSite } from "@/lib/store";
@@ -11,10 +11,11 @@ const pad = (n: number) => String(n).padStart(2, "0");
  * One edit as a frame of film. Shows the Drive still when there is one,
  * otherwise a typographic card. `armed` defers the image request until the section is near.
  */
-export function FilmFrame({
+export const FilmFrame = memo(function FilmFrame({
   edit,
   index,
   armed,
+  mountVideo = true,
   live = false,
   onPlay,
   className = "",
@@ -23,6 +24,8 @@ export function FilmFrame({
   edit: Edit;
   index: number;
   armed: boolean;
+  /** False keeps the still only: phones mount videos just for the frames around the active one. */
+  mountVideo?: boolean;
   /**
    * When true the frame plays its video with sound if allowed: the whole edit (`full`) from
    * `start`, resuming where it paused, or the short `preview` loop when there is no full copy.
@@ -90,6 +93,7 @@ export function FilmFrame({
               alt=""
               referrerPolicy="no-referrer"
               draggable={false}
+              decoding="async"
               onError={() => setFailed(true)}
               className="size-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
             />
@@ -101,7 +105,7 @@ export function FilmFrame({
               </span>
             </div>
           )}
-          {clipSrc && armed ? (
+          {clipSrc && armed && mountVideo ? (
             <video
               ref={video}
               src={clipSrc}
@@ -143,4 +147,4 @@ export function FilmFrame({
       </p>
     </button>
   );
-}
+});

@@ -1,5 +1,7 @@
 import type { Tier } from "./store";
 
+export const isTouch = () => window.matchMedia("(pointer: coarse)").matches;
+
 /**
  * full   — desktop-class GPU: 3D timeline scene + smooth scroll
  * lite   — weaker / touch devices: smooth scroll, simplified scene (Phase 2+)
@@ -17,9 +19,8 @@ export function detectTier(): Tier {
   const nav = navigator as Navigator & { deviceMemory?: number };
   const lowMemory = (nav.deviceMemory ?? 8) < 4;
   const lowCpu = (navigator.hardwareConcurrency ?? 8) <= 4;
-  const touchPhone =
-    window.matchMedia("(pointer: coarse)").matches && window.innerWidth < 768;
 
-  if (lowMemory || lowCpu || touchPhone) return "lite";
+  // Any touch-first device, in any orientation: phones are wider than 768px in landscape.
+  if (lowMemory || lowCpu || isTouch()) return "lite";
   return "full";
 }

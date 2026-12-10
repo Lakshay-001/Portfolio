@@ -98,7 +98,7 @@ export default function HeroScene({
   eventSource: HTMLElement;
 }) {
   const [active, setActive] = useState(true);
-  const [dpr, setDpr] = useState(lite ? 1 : 1.75);
+  const [dpr, setDpr] = useState(lite ? 1.5 : 1.75);
 
   // Only render while the hero is on screen.
   useEffect(() => {

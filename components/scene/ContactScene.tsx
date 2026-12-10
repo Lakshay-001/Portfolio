@@ -14,13 +14,14 @@ import {
 } from "@react-three/fiber";
 import { useEffect, useMemo, useRef, useState } from "react";
 import * as THREE from "three";
+import { brandFor, brands } from "@/data/brands";
 import { contacts } from "@/data/site";
 import { KeycapBody } from "./Keycap";
 import { type Glyph, passTexture } from "./textures";
 
 /*
   Scene 03 — contact.
-  The hero's four keycaps drop onto a shelf and become the contact links;
+  Four keycaps, each wearing its social's logo, drop onto a shelf as the contact links;
   a crew pass swings from the top edge and can be flicked and spun.
 */
 
@@ -35,16 +36,14 @@ type Key = {
   glyphColor: string;
 };
 
-const KEY_STYLE: Record<string, Omit<Key, "label" | "href">> = {
-  Email: { color: "#d3362b", glyph: "rec", glyphColor: "#f6f1ea" },
-  Instagram: { color: "#121110", glyph: "play", glyphColor: "#f1eee8" },
-  Discord: { color: "#c98a2b", glyph: "braces", glyphColor: "#121110" },
-  GitHub: { color: "#ebe6dd", glyph: "code", glyphColor: "#121110" },
-};
-
-const KEYS: Key[] = contacts
-  .filter((c) => KEY_STYLE[c.label])
-  .map((c) => ({ label: c.label, href: c.href, ...KEY_STYLE[c.label] }));
+const KEYS: Key[] = contacts.flatMap((c) => {
+  const brand = brandFor(c.label);
+  if (!brand) return [];
+  const { color, mark } = brands[brand];
+  return [
+    { label: c.label, href: c.href, color, glyph: brand, glyphColor: mark },
+  ];
+});
 
 const open = (href: string) => {
   if (href.startsWith("http"))
@@ -289,15 +288,15 @@ function DropTrigger({
   return null;
 }
 
-function Layout({ dropRef }: { dropRef: Drop }) {
+function Layout({ dropRef, lite }: { dropRef: Drop; lite: boolean }) {
   const { width, height } = useThree((s) => s.viewport);
   const narrow = width < 7;
   const spacing = narrow ? width / 4.3 : 1.45;
   const scale = narrow ? spacing * 0.66 : 0.78;
-  const floor = -height / 2 + height * (narrow ? 0.36 : 0.37);
+  const floor = -height / 2 + height * (narrow ? 0.385 : 0.37);
   const startX = narrow ? -spacing * 1.5 : -width / 2 + width * 0.12;
-  const passX = narrow ? width * 0.28 : width * 0.3;
-  const passScale = narrow ? 0.6 : 1.2;
+  const passX = narrow ? width * 0.36 : width * 0.3;
+  const passScale = narrow ? 0.5 : 1.2;
 
   return (
     <>
@@ -316,19 +315,22 @@ function Layout({ dropRef }: { dropRef: Drop }) {
       <group scale={passScale}>
         <CrewPass
           anchor={[passX / passScale, height / 2 / passScale + 0.2]}
-          length={narrow ? 1.6 : 1.7}
+          // On phones a long strap hangs the pass below the headline, not over it.
+          length={narrow ? 5.6 : 1.7}
           dropRef={dropRef}
         />
       </group>
-      <ContactShadows
-        position={[0, floor - 0.45 * scale, 0]}
-        opacity={0.3}
-        scale={width}
-        blur={2.4}
-        far={3}
-        resolution={256}
-        color="#3a342c"
-      />
+      {lite ? null : (
+        <ContactShadows
+          position={[0, floor - 0.45 * scale, 0]}
+          opacity={0.3}
+          scale={width}
+          blur={2.4}
+          far={3}
+          resolution={256}
+          color="#3a342c"
+        />
+      )}
     </>
   );
 }
@@ -361,7 +363,7 @@ export default function ContactScene({
     <Canvas
       className="!pointer-events-none"
       frameloop={active ? "always" : "never"}
-      dpr={[1, lite ? 1 : 1.75]}
+      dpr={[1, lite ? 1.5 : 1.75]}
       camera={{ position: [0, 0, 12], fov: 30, near: 0.1, far: 60 }}
       gl={{ antialias: true, alpha: true, powerPreference: "high-performance" }}
       eventSource={eventSource}
@@ -394,7 +396,7 @@ export default function ContactScene({
         />
       </Environment>
       <DropTrigger inViewRef={inViewRef} dropRef={dropRef} />
-      <Layout dropRef={dropRef} />
+      <Layout dropRef={dropRef} lite={lite} />
     </Canvas>
   );
 }

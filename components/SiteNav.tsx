@@ -10,10 +10,10 @@ export function SiteNav() {
           Legendarium
         </Link>
         <nav aria-label="Main navigation">
-          <ul className="flex items-center gap-5 sm:gap-7">
+          <ul className="flex items-center gap-4 sm:gap-7">
             {navItems.map((item) => (
-              <li key={item.href} className={item.label === "Contact" ? "" : "hidden sm:block"}>
-                <Link href={item.href} className="caps text-sm transition-opacity hover:opacity-50">
+              <li key={item.href}>
+                <Link href={item.href} className="caps block py-3 text-sm transition-opacity hover:opacity-50">
                   {item.label}
                 </Link>
               </li>

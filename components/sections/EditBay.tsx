@@ -20,12 +20,17 @@ export function EditBay({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     let alive = true;
+    let timer = 0;
     // Canvas textures draw text in the page fonts.
     void document.fonts.ready.then(() => {
-      if (alive) setFontsReady(true);
+      // Let the hero get on screen before building a second scene.
+      timer = window.setTimeout(() => {
+        if (alive) setFontsReady(true);
+      }, 900);
     });
     return () => {
       alive = false;
+      window.clearTimeout(timer);
     };
   }, []);
 

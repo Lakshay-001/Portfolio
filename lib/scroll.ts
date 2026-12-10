@@ -17,6 +17,8 @@ function readProgress() {
  */
 export function initScroll(smooth: boolean) {
   gsap.registerPlugin(ScrollTrigger);
+  // The phone address bar sliding away is not a resize worth re-measuring for.
+  ScrollTrigger.config({ ignoreMobileResize: true });
 
   if (!smooth) {
     window.addEventListener("scroll", readProgress, { passive: true });

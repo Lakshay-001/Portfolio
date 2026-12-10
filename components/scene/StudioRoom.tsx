@@ -81,6 +81,7 @@ function homography(src: number[][], dst: number[][]) {
 function releaseScreen(screen: HTMLElement) {
   screen.style.transform = "none";
   screen.style.opacity = "1";
+  screen.style.visibility = "";
   screen.style.left = "";
   screen.style.top = "";
   screen.style.width = "";
@@ -640,8 +641,10 @@ function Director({
   rigRef,
   screenRef,
   progressRef,
+  lite,
 }: {
   wrapper: HTMLElement;
+  lite: boolean;
   holderRef: React.RefObject<HTMLDivElement | null>;
   rigRef: React.RefObject<THREE.Group | null>;
   screenRef: React.RefObject<THREE.Mesh | null>;
@@ -649,6 +652,8 @@ function Director({
 }) {
   const advance = useThree((s) => s.advance);
   const dollyRef = useRef(0);
+  // Dolly progress at which the reel fully covers the room (lite: the cross-fade's end).
+  const coverRef = useRef(1);
   const v = useMemo(
     () => ({
       corners: [0, 1, 2, 3].map(() => new THREE.Vector3()),
@@ -679,6 +684,16 @@ function Director({
     bay.live = true;
     bay.present = true;
 
+    // Lite draws only when scroll moved something: an idle phone renders nothing.
+    let drawn = "";
+    const redraw = () => {
+      drawn = "";
+      coverRef.current = 1;
+    };
+    window.addEventListener("resize", redraw);
+    // Textures and fonts settle just after mount; repaint once they have.
+    const settle = window.setTimeout(redraw, 600);
+
     const tick = () => {
       if (!inView) return;
       const vh = window.innerHeight;
@@ -688,7 +703,7 @@ function Director({
       const reel = wrapper.querySelector<HTMLElement>("#reel");
       const t = reel ? dollyProgress(reel.getBoundingClientRect().top, vh) : 0;
       dollyRef.current = t;
-      const nowDone = t >= 1;
+      const nowDone = t >= coverRef.current;
       if (nowDone !== done) {
         done = nowDone;
         bay.live = !done;
@@ -697,18 +712,26 @@ function Director({
         const screen = wrapper.querySelector<HTMLElement>("[data-bay-screen]");
         if (screen && done) releaseScreen(screen);
       }
-      if (!done) advance(performance.now());
+      if (done) return;
+      if (lite) {
+        const key = `${progressRef.current.toFixed(4)}|${t.toFixed(4)}`;
+        if (key === drawn) return;
+        drawn = key;
+      }
+      advance(performance.now());
     };
     gsap.ticker.add(tick);
     return () => {
       gsap.ticker.remove(tick);
+      window.removeEventListener("resize", redraw);
+      window.clearTimeout(settle);
       observer.disconnect();
       bay.live = false;
       bay.present = false;
       const screen = wrapper.querySelector<HTMLElement>("[data-bay-screen]");
       if (screen) releaseScreen(screen);
     };
-  }, [wrapper, holderRef, progressRef, advance]);
+  }, [wrapper, holderRef, progressRef, advance, lite]);
 
   useFrame((state, dt) => {
     const rig = rigRef.current;
@@ -717,7 +740,7 @@ function Director({
     if (!rig || !screenMesh) return;
     const t = dollyRef.current;
     const k = easeInOut(t);
-    const free = 1 - k;
+    const free = lite ? 0 : 1 - k;
     rig.rotation.y = THREE.MathUtils.damp(
       rig.rotation.y,
       state.pointer.x * 0.14 * free,
@@ -772,8 +795,28 @@ function Director({
     cam.updateProjectionMatrix();
     cam.updateMatrixWorld();
 
-    // Project the reel's DOM stage onto the screen.
     const screenEl = wrapper.querySelector<HTMLElement>("[data-bay-screen]");
+
+    // Lite: the laptop shows its own title texture, and the reel cross-fades in once that
+    // screen fills the view. Touch scrolling runs ahead of scripts, so a projected DOM layer
+    // would slide off the laptop (and re-rasterise) on every frame.
+    if (lite) {
+      if (!screenEl) return;
+      const left = v.p.copy(tl).project(cam).x;
+      const right = v.p.copy(tr).project(cam).x;
+      const shown = Math.max(
+        clamp(((right - left) / 2 - 0.9) / 0.5),
+        clamp((t - 0.85) / 0.13),
+      );
+      // Before ~0.53 the reel's stage has not reached its pinned position yet.
+      const o = t > 0.55 ? shown : 0;
+      if (o >= 1) coverRef.current = Math.min(coverRef.current, t);
+      screenEl.style.opacity = o.toFixed(3);
+      screenEl.style.visibility = o > 0 ? "visible" : "hidden";
+      return;
+    }
+
+    // Project the reel's DOM stage onto the screen.
     const stageEl = screenEl?.parentElement;
     if (!screenEl || !stageEl) return;
     const stage = stageEl.getBoundingClientRect();
@@ -827,7 +870,7 @@ export default function StudioRoom({
         className="!pointer-events-none"
         frameloop="never"
         shadows={!lite}
-        dpr={[1, lite ? 1 : 1.75]}
+        dpr={[1, lite ? 1.25 : 1.75]}
         camera={{ position: START.toArray(), fov: 26, near: 0.05, far: 80 }}
         onCreated={({ gl }) => {
           gl.toneMapping = THREE.ACESFilmicToneMapping;
@@ -847,6 +890,7 @@ export default function StudioRoom({
           rigRef={rigRef}
           screenRef={screenRef}
           progressRef={progressRef}
+          lite={lite}
         />
         <ambientLight intensity={0.5} color={PAPER} />
         <directionalLight
