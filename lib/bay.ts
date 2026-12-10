@@ -12,7 +12,13 @@ export const bay = {
   live: false,
   /** True while the room is mounted at all (it hands the screen back once the zoom completes). */
   present: false,
+  /** Bumped when a texture finishes loading, so a room that draws on demand repaints. */
+  paint: 0,
 };
+
+export function requestPaint() {
+  bay.paint += 1;
+}
 
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 

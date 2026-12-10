@@ -388,30 +388,3 @@ export function onAirTexture() {
   ctx.restore();
   return toTexture(canvas);
 }
-
-/** Framed one-sheet on the back wall. 2:3. */
-export function posterTexture() {
-  const W = 400;
-  const H = 600;
-  const { canvas, ctx: raw } = makeCanvas(W, H);
-  const ctx = raw as Ctx;
-  const display = fontFamily("--font-archivo", "Arial Narrow, sans-serif");
-  const mono = fontFamily("--font-jetbrains", "monospace");
-  ctx.fillStyle = "#121110";
-  ctx.fillRect(0, 0, W, H);
-  ctx.fillStyle = "#c98a2b";
-  ctx.beginPath();
-  ctx.arc(W / 2, H * 0.4, 120, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#d3362b";
-  ctx.beginPath();
-  ctx.arc(W / 2 + 40, H * 0.4 + 30, 70, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.fillStyle = "#f1eee8";
-  squeezed(ctx, "LEGENDARIUM", 30, H - 110, 110, W - 60, display);
-  ctx.font = `500 18px ${mono}`;
-  ctx.fillStyle = "rgba(241,238,232,0.6)";
-  ctx.fillText("A FILM BY LAKSHAY", 32, H - 60);
-  ctx.fillText("IN EDIT BAYS NOW", 32, H - 34);
-  return toTexture(canvas);
-}

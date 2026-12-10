@@ -10,12 +10,11 @@ import {
 import { gsap } from "gsap";
 import { useEffect, useMemo, useRef } from "react";
 import * as THREE from "three";
-import { bay, dollyProgress } from "@/lib/bay";
+import { bay, dollyProgress, requestPaint } from "@/lib/bay";
 import { KeycapBody } from "./Keycap";
 import {
   codeScreenTexture,
   onAirTexture,
-  posterTexture,
   reelScreenTexture,
   timelineScreenTexture,
 } from "./textures";
@@ -244,6 +243,183 @@ function Laptop({
   );
 }
 
+/** One print from the 3×2 sheet in room-posters.webp, as a thin panel on a wall. */
+function WallPoster({
+  texture,
+  cell: [col, row],
+  width,
+  ...props
+}: {
+  texture: THREE.Texture;
+  cell: [number, number];
+  width: number;
+} & ThreeElements["group"]) {
+  const height = width * (391 / 273);
+  const face = useMemo(() => {
+    const g = new THREE.PlaneGeometry(width, height);
+    const uv = g.attributes.uv;
+    for (let i = 0; i < uv.count; i++)
+      uv.setXY(i, (col + uv.getX(i)) / 3, (1 - row + uv.getY(i)) / 2);
+    return g;
+  }, [width, height, col, row]);
+  useEffect(() => () => face.dispose(), [face]);
+  return (
+    <group {...props}>
+      <mesh>
+        <boxGeometry args={[width, height, 0.05]} />
+        <meshStandardMaterial color="#d8d4cd" roughness={0.7} />
+      </mesh>
+      <mesh geometry={face} position={[0, 0, 0.027]}>
+        <meshStandardMaterial map={texture} roughness={0.75} />
+      </mesh>
+    </group>
+  );
+}
+
+// Right half of the racing-seat silhouette, waist up: [half width, height].
+const SEAT_BACK = [
+  [0.27, 0],
+  [0.35, 0.2],
+  [0.34, 0.5],
+  [0.47, 0.88],
+  [0.46, 1.1],
+  [0.3, 1.24],
+  [0.28, 1.46],
+  [0.17, 1.56],
+];
+
+/** The seat back as a bevelled slab, with the two harness slots cut through. */
+function seatBackGeometry(widthScale: number, inset: number, depth: number) {
+  const height = (y: number) => inset + (y / 1.56) * (1.56 - inset * 2);
+  const right = SEAT_BACK.map(
+    ([x, y]) => new THREE.Vector3(x * widthScale, height(y), 0),
+  );
+  const left = [...right]
+    .reverse()
+    .map((v) => new THREE.Vector3(-v.x, v.y, 0));
+  const outline = new THREE.CatmullRomCurve3(
+    [...right, ...left],
+    true,
+    "catmullrom",
+    0.4,
+  ).getPoints(80);
+  const shape = new THREE.Shape(
+    outline.map((v) => new THREE.Vector2(v.x, v.y)),
+  );
+  for (const side of [-1, 1]) {
+    const slot = new THREE.Path();
+    slot.absellipse(side * 0.13, 1.1, 0.08, 0.04, 0, Math.PI * 2, true, side * 0.3);
+    shape.holes.push(slot);
+  }
+  const geometry = new THREE.ExtrudeGeometry(shape, {
+    depth,
+    bevelEnabled: true,
+    bevelThickness: 0.025,
+    bevelSize: 0.02,
+    bevelSegments: 3,
+    curveSegments: 16,
+  });
+  geometry.translate(0, 0, -depth / 2);
+  return geometry;
+}
+
+/** Racing-style gaming chair. Faces -z. */
+function GamingChair() {
+  const [shell, panel] = useMemo(
+    () => [
+      seatBackGeometry(1, 0, 0.1),
+      seatBackGeometry(0.64, 0.07, 0.13),
+    ],
+    [],
+  );
+  useEffect(
+    () => () => {
+      shell.dispose();
+      panel.dispose();
+    },
+    [shell, panel],
+  );
+  return (
+    <group>
+      {/* Five-star base on castors */}
+      {[0, 1, 2, 3, 4].map((i) => (
+        <group key={i} rotation={[0, (i / 5) * Math.PI * 2, 0]}>
+          <Box
+            size={[0.1, 0.07, 0.56]}
+            color={INK}
+            radius={0.03}
+            position={[0, 0.2, 0.28]}
+            rotation={[0.12, 0, 0]}
+          />
+          <mesh position={[0, 0.09, 0.53]} rotation={[0, 0, Math.PI / 2]}>
+            <cylinderGeometry args={[0.085, 0.085, 0.1, 18]} />
+            <meshStandardMaterial color={REC} roughness={0.5} />
+          </mesh>
+        </group>
+      ))}
+      <mesh position={[0, 0.55, 0]}>
+        <cylinderGeometry args={[0.05, 0.07, 0.7, 16]} />
+        <meshStandardMaterial color={METAL} metalness={0.6} roughness={0.3} />
+      </mesh>
+      <Box size={[0.4, 0.08, 0.4]} color={INK} position={[0, 0.87, 0]} />
+
+      {/* Bucket seat: black cushion between raised red bolsters */}
+      <Box
+        size={[0.7, 0.18, 0.92]}
+        color={INK}
+        radius={0.07}
+        position={[0, 1.0, -0.02]}
+      />
+      {[-1, 1].map((side) => (
+        <group key={side}>
+          <Box
+            size={[0.19, 0.22, 0.88]}
+            color={REC}
+            radius={0.08}
+            position={[side * 0.39, 1.05, -0.02]}
+            rotation={[0, 0, side * 0.2]}
+          />
+          {/* Armrest */}
+          <Box
+            size={[0.08, 0.46, 0.14]}
+            color="#2a2724"
+            radius={0.03}
+            position={[side * 0.56, 1.14, 0.08]}
+          />
+          <Box
+            size={[0.17, 0.07, 0.5]}
+            color={INK}
+            radius={0.03}
+            position={[side * 0.56, 1.39, 0]}
+          />
+        </group>
+      ))}
+
+      {/* Reclined back: red shell, black centre, two pillows */}
+      <group position={[0, 1.04, 0.42]} rotation={[0.16, 0, 0]}>
+        <mesh geometry={shell}>
+          <meshStandardMaterial color={REC} roughness={0.55} />
+        </mesh>
+        <mesh geometry={panel}>
+          <meshStandardMaterial color={INK} roughness={0.6} />
+        </mesh>
+        <Box
+          size={[0.4, 0.2, 0.12]}
+          color={REC}
+          radius={0.055}
+          position={[0, 1.36, -0.12]}
+        />
+        <Box
+          size={[0.48, 0.26, 0.14]}
+          color={REC}
+          radius={0.06}
+          position={[0, 0.36, -0.13]}
+        />
+      </group>
+    </group>
+  );
+}
+
 function Lamp(props: ThreeElements["group"]) {
   return (
     <group {...props}>
@@ -295,12 +471,18 @@ function Room({
   const tex = useMemo(() => {
     const code = codeScreenTexture();
     code.wrapT = THREE.RepeatWrapping;
+    const posters = new THREE.TextureLoader().load(
+      "/media/room-posters.webp",
+      requestPaint,
+    );
+    posters.colorSpace = THREE.SRGBColorSpace;
+    posters.anisotropy = 8;
     return {
       timeline: timelineScreenTexture(),
       code,
       reel: reelScreenTexture(),
       onAir: onAirTexture(),
-      poster: posterTexture(),
+      posters,
     };
   }, []);
   useEffect(() => () => Object.values(tex).forEach((t) => t.dispose()), [tex]);
@@ -452,34 +634,14 @@ function Room({
         </mesh>
       </Drop>
 
-      {/* Chair, pulled aside so the camera can get to the laptop */}
+      {/* Gaming chair, facing the desk and pulled aside so the camera can get to the laptop */}
       <Drop
         order={7}
         progressRef={progressRef}
-        position={[-1.35, 0, 0.8]}
-        rotation={[0, 0.6, 0]}
+        position={[-1.5, 0, 1.0]}
+        rotation={[0, -0.35, 0]}
       >
-        <Box
-          size={[0.95, 0.12, 0.9]}
-          color={INK}
-          position={[0, 0.98, 0]}
-          radius={0.05}
-        />
-        <Box
-          size={[0.95, 1.0, 0.1]}
-          color={INK}
-          position={[0, 1.55, 0.42]}
-          rotation={[-0.12, 0, 0]}
-          radius={0.05}
-        />
-        <mesh position={[0, 0.6, 0]}>
-          <cylinderGeometry args={[0.05, 0.05, 0.75, 12]} />
-          <meshStandardMaterial color={METAL} metalness={0.6} roughness={0.3} />
-        </mesh>
-        <mesh position={[0, 0.12, 0]}>
-          <cylinderGeometry args={[0.45, 0.45, 0.05, 32]} />
-          <meshStandardMaterial color={METAL} metalness={0.6} roughness={0.3} />
-        </mesh>
+        <GamingChair />
       </Drop>
 
       {/* Camera on tripod */}
@@ -493,7 +655,7 @@ function Room({
           <mesh
             key={a}
             position={[Math.sin(a) * 0.22, 0.75, Math.cos(a) * 0.22]}
-            rotation={[Math.cos(a) * 0.28, 0, -Math.sin(a) * 0.28]}
+            rotation={[-Math.cos(a) * 0.28, 0, Math.sin(a) * 0.28]}
           >
             <cylinderGeometry args={[0.022, 0.022, 1.5, 8]} />
             <meshStandardMaterial color={INK} />
@@ -520,7 +682,7 @@ function Room({
         </mesh>
       </Drop>
 
-      {/* Back wall: shelf, ON AIR sign, pinboard */}
+      {/* Back wall: shelf, ON AIR sign, album posters */}
       <Drop order={9} progressRef={progressRef}>
         <group position={[-1.9, 3.55, -2.12]}>
           <Box size={[1.5, 0.07, 0.42]} color={WHITE} />
@@ -552,7 +714,7 @@ function Room({
             <meshStandardMaterial color="#6f7d4e" roughness={0.8} />
           </mesh>
         </group>
-        <group position={[0.05, 4.15, -2.3]}>
+        <group position={[0.95, 4.4, -2.3]}>
           <Box size={[1.2, 0.46, 0.1]} color={INK} radius={0.04} />
           <mesh position={[0, 0, 0.052]}>
             <planeGeometry args={[1.08, 0.36]} />
@@ -566,43 +728,30 @@ function Room({
             decay={2}
           />
         </group>
-        <group position={[1.95, 3.55, -2.31]}>
-          <Box size={[1.7, 1.15, 0.07]} color="#e7e2d9" />
-          <Box
-            size={[1.56, 1.01, 0.06]}
-            color="#b48a5a"
-            position={[0, 0, 0.02]}
-            radius={0.02}
+        {/* Album posters, centred under the sign */}
+        {[0, 1, 2].map((i) => (
+          <WallPoster
+            key={i}
+            texture={tex.posters}
+            cell={[i, 1]}
+            width={1.1}
+            position={[0.95 + (i - 1) * 1.18, 3.3, -2.32]}
           />
-          {(
-            [
-              [-0.42, 0.16, 0.12, WHITE],
-              [0.05, -0.12, -0.08, "#f3d9a4"],
-              [0.47, 0.18, 0.06, WHITE],
-            ] as [number, number, number, string][]
-          ).map(([x, y, r, c]) => (
-            <group key={x} position={[x, y, 0.06]} rotation={[0, 0, r]}>
-              <mesh>
-                <planeGeometry args={[0.4, 0.4]} />
-                <meshStandardMaterial color={c} />
-              </mesh>
-              <mesh position={[0, 0.15, 0.03]}>
-                <sphereGeometry args={[0.035, 12, 12]} />
-                <meshStandardMaterial color={REC} />
-              </mesh>
-            </group>
-          ))}
-        </group>
+        ))}
       </Drop>
 
-      {/* Left wall: film one-sheet; corner plant */}
+      {/* Left wall: Seedhe Maut triptych; corner plant */}
       <Drop order={10} progressRef={progressRef}>
-        <group position={[-3.31, 2.75, 0.2]} rotation={[0, Math.PI / 2, 0]}>
-          <Box size={[1.15, 1.65, 0.06]} color={INK} radius={0.02} />
-          <mesh position={[0, 0, 0.032]}>
-            <planeGeometry args={[1.02, 1.52]} />
-            <meshBasicMaterial map={tex.poster} toneMapped={false} />
-          </mesh>
+        <group position={[-3.32, 2.95, 0.2]} rotation={[0, Math.PI / 2, 0]}>
+          {[0, 1, 2].map((i) => (
+            <WallPoster
+              key={i}
+              texture={tex.posters}
+              cell={[i, 0]}
+              width={1.5}
+              position={[(i - 1) * 1.55, 0, 0]}
+            />
+          ))}
         </group>
         <group position={[-2.85, 0, -1.85]}>
           <mesh position={[0, 0.3, 0]}>
@@ -714,7 +863,7 @@ function Director({
       }
       if (done) return;
       if (lite) {
-        const key = `${progressRef.current.toFixed(4)}|${t.toFixed(4)}`;
+        const key = `${progressRef.current.toFixed(4)}|${t.toFixed(4)}|${bay.paint}`;
         if (key === drawn) return;
         drawn = key;
       }
